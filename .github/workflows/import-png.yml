@@ -3,6 +3,7 @@ name: Import PNG files
 on:
   release:
     types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,62 +13,38 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: main
 
-      - name: Download ZIP
+      - name: Download ZIP files
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
         run: |
-          mkdir -p "$RUNNER_TEMP/import"
+          mkdir -p /tmp/png-import
           gh release download "$TAG" \
-            --pattern "images.zip" \
-            --dir "$RUNNER_TEMP/import"
+            --pattern "datsugoku_skins_icons.zip" \
+            --dir /tmp/png-import
+          gh release download "$TAG" \
+            --pattern "gt_medal_lo_black_png.zip" \
+            --dir /tmp/png-import
+          gh release download "$TAG" \
+            --pattern "items_black_png_deduplicated.zip" \
+            --dir /tmp/png-import
 
-      - name: Extract images
-        run: |
-          mkdir -p "$RUNNER_TEMP/png"
-          unzip -q "$RUNNER_TEMP/import/images.zip" \
-            -d "$RUNNER_TEMP/png"
-
-      - name: Copy PNG files
+      - name: Extract ZIP files
         run: |
           mkdir -p images
+          unzip -o /tmp/png-import/datsugoku_skins_icons.zip -d images
+          unzip -o /tmp/png-import/gt_medal_lo_black_png.zip -d images
+          unzip -o /tmp/png-import/items_black_png_deduplicated.zip -d images
 
-          COUNT=$(find "$RUNNER_TEMP/png" \
-            -type f -iname '*.png' | wc -l)
-
-          echo "PNG count: $COUNT"
-
-          if [ "$COUNT" -eq 0 ]; then
-            echo "No PNG files found"
-            exit 1
-          fi
-
-          find "$RUNNER_TEMP/png" -type f \
-            -iname '*.png' -print0 |
-          while IFS= read -r -d '' file; do
-            cp "$file" "images/$(basename "$file")"
-          done
-
-      - name: Commit and push
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      - name: Commit PNG files
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
-
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add images/
-
-          if git diff --cached --quiet; then
-            echo "No new images"
-            exit 0
-          fi
-
-          git commit -m "Import PNG images"
-          git push origin "HEAD:$DEFAULT_BRANCH"
+          git diff --cached --quiet || git commit -m "Import PNG files"
+          git push origin HEAD:main
